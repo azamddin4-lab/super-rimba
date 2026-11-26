@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Super Rimba: Pengembaraan Kata Arah</title>
+    <!-- Tailwind CSS untuk antaramuka HUD dan Tetapan -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Mesra Permainan -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@700;800&display=swap" rel="stylesheet">
+    <!-- Tone.js untuk muzik latar ceria gaya Mario & kesan bunyi sintetik -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #14532d;
+            font-family: 'Nunito', sans-serif;
+        }
+        h1, h2, h3, .font-game {
+            font-family: 'Fredoka', sans-serif;
+        }
+        #game-canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            position: fixed;
+            inset: 0;
+            z-index: 1;
+        }
+
+        /* Butang Permainan 3D-Style */
+        .game-btn {
+            background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
+            border: 3px solid #fef3c7;
+            box-shadow: 0 5px 0 #92400e, 0 8px 15px rgba(0,0,0,0.35);
+            transition: transform 0.08s ease, box-shadow 0.08s ease;
+        }
+        .game-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 #92400e, 0 3px 6px rgba(0,0,0,0.35);
+        }
+
+        /* Butang Kawalan Sentuh (D-Pad & Aksi) */
+        .touch-pad-btn {
+            background: rgba(255, 255, 255, 0.25);
+            border: 3px solid rgba(255, 255, 255, 0.65);
+            backdrop-filter: blur(6px);
+            box-shadow: 0 6px 0 rgba(6, 78, 59, 0.6), 0 8px 16px rgba(0,0,0,0.3);
+            transition: transform 0.05s ease, background-color 0.05s ease;
+        }
+        .touch-pad-btn:active, .touch-pad-btn.active {
+            transform: translateY(4px) scale(0.95);
+            background: rgba(251, 191, 36, 0.75);
+            box-shadow: 0 2px 0 rgba(6, 78, 59, 0.6);
+        }
+
+        .jump-pad-btn {
+            background: radial-gradient(circle at 30% 30%, #34d399, #059669);
+            border: 3px solid #d1fae5;
+            box-shadow: 0 6px 0 #064e3b, 0 8px 18px rgba(0,0,0,0.35);
+        }
+        .jump-pad-btn:active, .jump-pad-btn.active {
+            transform: translateY(4px) scale(0.95);
+            box-shadow: 0 2px 0 #064e3b;
+        }
+
+        .classify-pad-btn {
+            background: radial-gradient(circle at 30% 30%, #fbbf24, #d97706);
+            border: 3px solid #fef3c7;
+            box-shadow: 0 6px 0 #78350f, 0 8px 18px rgba(0,0,0,0.35);
+        }
+        .classify-pad-btn:active, .classify-pad-btn.active {
+            transform: translateY(4px) scale(0.95);
+            box-shadow: 0 2px 0 #78350f;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Kanvas Utama Permainan Platformer -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- HUD ATAS: Markah, Objek Dipegang & Butang Tetapan -->
+    <header class="fixed top-0 left-0 right-0 p-2.5 sm:p-4 flex items-start justify-between gap-2 z-30 pointer-events-none">
+        <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
+            <!-- Kad Markah -->
+            <div class="bg-emerald-950/90 backdrop-blur-md text-white px-3.5 py-2 rounded-2xl border-2 border-emerald-400/60 shadow-lg flex items-center gap-2">
+                <span class="text-xl sm:text-2xl">🍄</span>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-emerald-300 font-bold">Dikelaskan</div>
+                    <div class="text-base sm:text-xl font-game font-bold leading-none"><span id="score-val">0</span> / 6</div>
+                </div>
+            </div>
+
+            <!-- Kad Objek Sedang Dibawa -->
+            <div class="bg-amber-950/90 backdrop-blur-md text-white px-3.5 py-2 rounded-2xl border-2 border-amber-400/70 shadow-lg flex items-center gap-2.5 max-w-[230px] sm:max-w-md">
+                <span id="held-emoji" class="text-2xl sm:text-3xl">🎒</span>
+                <div class="overflow-hidden">
+                    <div class="text-[10px] uppercase tracking-wider text-amber-300 font-bold">Objek Dipegang</div>
+                    <div id="held-label" class="text-xs sm:text-sm font-game font-bold text-amber-100 leading-tight truncate">
+                        Lompat & sentuh objek hutan!
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Butang Tetapan (Settings) -->
+        <button onclick="openSettings()" class="pointer-events-auto bg-emerald-900/95 hover:bg-emerald-800 text-white p-2.5 sm:px-4 sm:py-2.5 rounded-2xl border-2 border-emerald-300/70 shadow-lg flex items-center gap-2 cursor-pointer active:scale-95 transition">
+            <span class="text-xl sm:text-2xl">⚙️</span>
+            <span class="hidden sm:inline font-game font-bold text-base">Tetapan</span>
+        </button>
+    </header>
+
+    <!-- BANNER PETUNJUK AYAT (Muncul apabila pemain memegang objek) -->
+    <div id="clue-banner" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-20 bg-white/95 backdrop-blur-md text-emerald-950 px-5 py-2.5 rounded-2xl border-3 border-amber-400 shadow-xl text-center max-w-[92vw] sm:max-w-xl pointer-events-none">
+        <div class="text-[11px] font-extrabold uppercase tracking-wider text-amber-600">Lengkapkan Kata Arah ke Dalam Paip Hutan:</div>
+        <div id="clue-sentence" class="text-sm sm:text-lg font-game font-bold text-emerald-950 mt-0.5">
+            Burung hinggap di _______ dahan pokok.
+        </div>
+    </div>
+
+    <!-- MESEJ MAKLUM BALAS PANTAS (TOAST) -->
+    <div id="feedback-toast" class="hidden fixed top-36 left-1/2 -translate-x-1/2 z-40 px-5 py-2.5 rounded-3xl font-game font-bold text-sm sm:text-base shadow-2xl border-2 text-center max-w-sm pointer-events-none">
+    </div>
+
+    <!-- KAWALAN TOUCHSCREEN (Telefon & Tablet) -->
+    <div id="touch-controls" class="fixed inset-x-0 bottom-0 p-4 sm:p-6 flex items-end justify-between z-30 pointer-events-none">
+        <!-- Kiri: Butang Kiri & Kanan -->
+        <div class="flex items-center gap-3 sm:gap-4 pointer-events-auto">
+            <button id="btn-left" class="touch-pad-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center text-white text-3xl font-bold">
+                ◀
+            </button>
+            <button id="btn-right" class="touch-pad-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center text-white text-3xl font-bold">
+                ▶
+            </button>
+        </div>
+
+        <!-- Kanan: Butang Kelaskan (Masuk Paip) & Lompat -->
+        <div class="flex items-center gap-3 sm:gap-4 pointer-events-auto">
+            <button id="btn-classify" class="classify-pad-btn w-16 h-16 sm:w-20 sm:h-20 rounded-full flex flex-col items-center justify-center text-emerald-950 font-game font-bold text-xs sm:text-sm">
+                <span class="text-xl sm:text-2xl">⬇️</span>
+                <span>KELAS</span>
+            </button>
+            <button id="btn-jump" class="jump-pad-btn w-20 h-20 sm:w-24 sm:h-24 rounded-full flex flex-col items-center justify-center text-white font-game font-bold text-sm sm:text-base">
+                <span class="text-2xl sm:text-3xl">⬆️</span>
+                <span>LOMPAT</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- PETUNJUK KAWALAN KEYBOARD (Dipaparkan apabila mod Keyboard aktif) -->
+    <div id="keyboard-hint" class="hidden fixed bottom-3 left-1/2 -translate-x-1/2 bg-emerald-950/85 text-emerald-100 px-5 py-2 rounded-2xl border border-emerald-400/40 text-xs sm:text-sm font-semibold z-30 backdrop-blur-xs text-center">
+        ⌨️ <strong>A / D atau ◀ / ▶:</strong> Berlari • <strong>W / Space / ▲:</strong> Lompat • <strong>S / ▼ / Enter:</strong> Masuk Paip Kata Arah
+    </div>
+
+    <!-- SKRIN MULA (START OVERLAY) -->
+    <div id="start-screen" class="fixed inset-0 bg-gradient-to-b from-emerald-950/90 via-emerald-900/90 to-teal-950/95 backdrop-blur-md z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-[2rem] p-6 sm:p-8 max-w-lg w-full shadow-2xl border-4 border-amber-400 text-center space-y-4">
+            <div class="inline-block bg-emerald-100 text-emerald-800 font-bold text-xs px-3.5 py-1 rounded-full uppercase tracking-wider">
+                🌲 Permainan Platformer Hutan • Bahasa Melayu
+            </div>
+            <div class="text-6xl">🍄🐿️🌳</div>
+            <h1 class="text-3xl sm:text-4xl font-game font-bold text-emerald-950">
+                Super Rimba: Kata Arah
+            </h1>
+            <p class="text-gray-700 text-sm sm:text-base leading-relaxed">
+                Lari dan lompat merentasi hutan rimba seperti permainan Mario! Kumpul <strong>6 objek hutan</strong> dan masukkan ke dalam <strong>Paip Kata Arah</strong> yang tepat (<em>Atas, Bawah, Dalam, Luar, Tepi, Hadapan</em>).
+            </p>
+            <div class="bg-amber-50 border-2 border-amber-200 rounded-2xl p-3 text-xs sm:text-sm text-amber-900 font-semibold">
+                📱 Sesuai dimainkan di <strong>Phone, Tablet</strong> (Touchscreen) & <strong>Komputer</strong> (Keyboard)!
+            </div>
+            <button onclick="startGame()" class="game-btn w-full py-4 rounded-2xl font-game font-bold text-xl text-emerald-950 cursor-pointer">
+                🚀 Mula Pengembaraan!
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL TETAPAN (SETTINGS) -->
+    <div id="settings-modal" class="fixed inset-0 bg-black/65 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-[2rem] p-6 sm:p-7 max-w-md w-full shadow-2xl border-4 border-emerald-500 space-y-4">
+            <div class="flex items-center justify-between border-b-2 border-emerald-100 pb-3">
+                <h2 class="text-2xl font-game font-bold text-emerald-950 flex items-center gap-2">
+                    <span>⚙️</span> Tetapan Permainan
+                </h2>
+                <button onclick="closeSettings()" class="bg-red-100 hover:bg-red-200 text-red-700 font-bold w-9 h-9 rounded-full flex items-center justify-center cursor-pointer">
+                    ✕
+                </button>
+            </div>
+
+            <!-- 1. Tetapan Lagu & Kesan Bunyi -->
+            <div class="bg-emerald-50 p-3.5 rounded-2xl border border-emerald-200 flex items-center justify-between">
+                <div>
+                    <div class="font-bold text-emerald-950 text-base">🎵 Lagu & Bunyi Permainan</div>
+                    <div class="text-xs text-emerald-700">Muzik latar ceria & kesan bunyi lompat</div>
+                </div>
+                <button id="setting-music-btn" onclick="toggleMusicSetting()" class="bg-emerald-600 text-white font-bold px-4 py-2 rounded-xl text-sm shadow cursor-pointer">
+                    HIDUP 🔊
+                </button>
+            </div>
+
+            <!-- 2. Tetapan Resolusi Grafik -->
+            <div class="bg-emerald-50 p-3.5 rounded-2xl border border-emerald-200 space-y-2">
+                <div class="font-bold text-emerald-950 text-base">🖥️ Resolusi Paparan</div>
+                <div class="grid grid-cols-3 gap-2">
+                    <button onclick="setResolution('low')" id="res-low" class="res-btn bg-white text-emerald-900 border border-emerald-300 py-2 rounded-xl font-bold text-xs sm:text-sm cursor-pointer">
+                        Rendah (Laju)
+                    </button>
+                    <button onclick="setResolution('medium')" id="res-medium" class="res-btn bg-emerald-600 text-white border border-emerald-700 py-2 rounded-xl font-bold text-xs sm:text-sm cursor-pointer">
+                        Sederhana
+                    </button>
+                    <button onclick="setResolution('high')" id="res-high" class="res-btn bg-white text-emerald-900 border border-emerald-300 py-2 rounded-xl font-bold text-xs sm:text-sm cursor-pointer">
+                        Tinggi (HD)
+                    </button>
+                </div>
+            </div>
+
+            <!-- 3. Tetapan Kawalan (Touchscreen vs Keyboard) -->
+            <div class="bg-emerald-50 p-3.5 rounded-2xl border border-emerald-200 space-y-2">
+                <div class="font-bold text-emerald-950 text-base">🎮 Jenis Kawalan (Controller)</div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="setControllerMode('touch')" id="ctrl-touch" class="ctrl-btn bg-emerald-600 text-white border border-emerald-700 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer">
+                        <span>📱</span> Touchscreen
+                    </button>
+                    <button onclick="setControllerMode('keyboard')" id="ctrl-keyboard" class="ctrl-btn bg-white text-emerald-900 border border-emerald-300 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer">
+                        <span>⌨️</span> Keyboard
+                    </button>
+                </div>
+            </div>
+
+            <!-- 4. Tetapan Skrin Penuh (Fullscreen) -->
+            <div class="bg-emerald-50 p-3.5 rounded-2xl border border-emerald-200 flex items-center justify-between">
+                <div>
+                    <div class="font-bold text-emerald-950 text-base">⛶ Paparan Skrin Penuh</div>
+                    <div class="text-xs text-emerald-700">Luaskan skrin permainan</div>
+                </div>
+                <button id="setting-fullscreen-btn" onclick="toggleFullscreen()" class="bg-amber-400 hover:bg-amber-500 text-emerald-950 font-extrabold px-4 py-2 rounded-xl text-sm shadow cursor-pointer">
+                    Skrin Penuh
+                </button>
+            </div>
+
+            <button onclick="closeSettings()" class="game-btn w-full py-3 rounded-2xl font-game font-bold text-lg text-emerald-950 cursor-pointer">
+                ✅ Sambung Bermain
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL KEMENANGAN (TAMAT PERMAINAN) -->
+    <div id="win-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-[2rem] p-7 max-w-md w-full shadow-2xl border-4 border-amber-400 text-center space-y-5">
+            <div class="text-7xl animate-bounce">🏆</div>
+            <h2 class="text-3xl font-game font-bold text-emerald-900">Tahniah, Wira Rimba!</h2>
+            <p class="text-gray-700 text-base">
+                Kamu berjaya melepasi halangan hutan dan mengelaskan kesemua <strong>6 Kata Arah</strong> dengan tepat!
+            </p>
+            <button onclick="restartGame()" class="game-btn w-full py-3.5 rounded-2xl font-game font-bold text-xl text-emerald-950 cursor-pointer">
+                🔄 Main Semula
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. DATA KATA ARAH & OBJEK HUTAN
+        // ==========================================
+        const KATA_ARAH_ITEMS = [
+            {
+                id: 'atas',
+                label: 'ATAS',
+                emoji: '🐦',
+                nama: 'Burung Helang',
+                ayat: 'Burung hinggap di _______ dahan pokok.',
+                warna: '#f59e0b',
+                itemPos: { x: 420, y: 290 },
+                pipeX: 640
+            },
+            {
+                id: 'bawah',
+                label: 'BAWAH',
+                emoji: '🍄',
+                nama: 'Cendawan Rimba',
+                ayat: 'Cendawan tumbuh di _______ pokok besar.',
+                warna: '#10b981',
+                itemPos: { x: 960, y: 230 },
+                pipeX: 1180
+            },
+            {
+                id: 'dalam',
+                label: 'DALAM',
+                emoji: '🐟',
+                nama: 'Ikan Sungai',
+                ayat: 'Ikan berenang di _______ air sungai.',
+                warna: '#0ea5e9',
+                itemPos: { x: 1520, y: 310 },
+                pipeX: 1740
+            },
+            {
+                id: 'luar',
+                label: 'LUAR',
+                emoji: '🐻',
+                nama: 'Anak Beruang',
+                ayat: 'Beruang berdiri di _______ gua batu.',
+                warna: '#f97316',
+                itemPos: { x: 2060, y: 220 },
+                pipeX: 2300
+            },
+            {
+                id: 'tepi',
+                label: 'TEPI',
+                emoji: '🦌',
+                nama: 'Anak Rusa',
+                ayat: 'Rusa minum air di _______ sungai.',
+                warna: '#14b8a6',
+                itemPos: { x: 2620, y: 290 },
+                pipeX: 2860
+            },
+            {
+                id: 'hadapan',
+                label: 'HADAPAN',
+                emoji: '🐇',
+                nama: 'Arnab Putih',
+                ayat: 'Arnab melompat di _______ batu besar.',
+                warna: '#a855f7',
+                itemPos: { x: 3180, y: 230 },
+                pipeX: 3420
+            }
+        ];
+
+        // ==========================================
+        // 2. PEMBOLEHUBAH KANVAS & DUNIA PERMAINAN
+        // ==========================================
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+
+        let viewWidth = window.innerWidth;
+        let viewHeight = window.innerHeight;
+        let dpr = 1;
+
+        const WORLD_WIDTH = 3800;
+        const GROUND_HEIGHT = 90;
+
+        let gameStarted = false;
+        let isPaused = false;
+        let score = 0;
+        let heldItem = null;
+        let cameraX = 0;
+        let frameTick = 0;
+
+        // Tetapan Pengguna
+        let settings = {
+            musicOn: true,
+            resolution: 'medium',
+            controller: 'touch'
+        };
+
+        // Watak Pemain (Gaya Mario Rimba)
+        const player = {
+            x: 120,
+            y: 200,
+            w: 44,
+            h: 54,
+            vx: 0,
+            vy: 0,
+            speed: 5.2,
+            jumpPower: -13.5,
+            gravity: 0.62,
+            grounded: false,
+            facing: 1 // 1 = kanan, -1 = kiri
+        };
+
+        // Struktur Dunia (Platform dahan pokok, syiling bintang, musuh kumbang, paip kata arah)
+        let platforms = [];
+        let collectibles = [];
+        let pipes = [];
+        let coins = [];
+        let enemies = [];
+        let particles = [];
+
+        // Kawalan Input
+        const input = {
+            left: false,
+            right: false,
+            jump: false,
+            classify: false
+        };
+
+        // ==========================================
+        // 3. ENJIN AUDIO & MUZIK LATAR (TONE.JS)
+        // ==========================================
+        let bgmLoop = null;
+        let bgmSynth = null;
+        let sfxSynth = null;
+        let audioReady = false;
+
+        function initAudio() {
+            if (audioReady || typeof Tone === 'undefined') return;
+            try {
+                bgmSynth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: "square" },
+                    envelope: { attack: 0.02, decay: 0.15, sustain: 0.1, release: 0.3 },
+                    volume: -20
+                }).toDestination();
+
+                sfxSynth = new Tone.PolySynth(Tone.Synth, {
+                    volume: -10
+                }).toDestination();
+
+                // Melodi ceria berirama platformer
+                const notes = [
+                    "E5", "E5", null, "E5", null, "C5", "E5", null,
+                    "G5", null, null, null, "G4", null, null, null,
+                    "C5", null, null, "G4", null, null, "E4", null,
+                    "A4", null, "B4", null, "Bb4", "A4", null, null
+                ];
+                let step = 0;
+                bgmLoop = new Tone.Loop((time) => {
+                    if (settings.musicOn && gameStarted && !isPaused) {
+                        const n = notes[step % notes.length];
+                        if (n) bgmSynth.triggerAttackRelease(n, "16n", time);
+                        step++;
+                    }
+                }, "8n");
+
+                audioReady = true;
+            } catch (e) {}
+        }
+
+        function startMusic() {
+            initAudio();
+            if (typeof Tone !== 'undefined') {
+                if (Tone.context.state !== 'running') Tone.start();
+                if (bgmLoop && settings.musicOn) {
+                    Tone.Transport.start();
+                    bgmLoop.start(0);
+                }
+            }
+        }
+
+        function playSfx(type) {
+            if (!settings.musicOn || !audioReady) return;
+            try {
+                if (type === 'jump') {
+                    sfxSynth.triggerAttackRelease(["C4", "G4"], "16n");
+                } else if (type === 'pickup') {
+                    sfxSynth.triggerAttackRelease(["B5", "E6"], "16n");
+                } else if (type === 'coin') {
+                    sfxSynth.triggerAttackRelease(["E6", "G6"], "32n");
+                } else if (type === 'correct') {
+                    sfxSynth.triggerAttackRelease(["C5", "E5", "G5", "C6"], "8n");
+                } else if (type === 'wrong') {
+                    sfxSynth.triggerAttackRelease(["F3", "E3"], "8n");
+                } else if (type === 'stomp') {
+                    sfxSynth.triggerAttackRelease(["A4", "D4"], "16n");
+                }
+            } catch (e) {}
+        }
+
+        // ==========================================
+        // 4. PEMBINAAN TAHAP HUTAN (LEVEL DESIGN)
+        // ==========================================
+        function buildLevel() {
+            const groundY = viewHeight - GROUND_HEIGHT;
+
+            // Platform Dahan Pokok Terapung (relatif kepada ketinggian lantai)
+            platforms = [
+                { x: 280, y: groundY - 110, w: 170, h: 24 },
+                { x: 510, y: groundY - 190, w: 150, h: 24 },
+                { x: 840, y: groundY - 120, w: 180, h: 24 },
+                { x: 1080, y: groundY - 210, w: 160, h: 24 },
+                { x: 1410, y: groundY - 115, w: 170, h: 24 },
+                { x: 1660, y: groundY - 185, w: 150, h: 24 },
+                { x: 1960, y: groundY - 130, w: 180, h: 24 },
+                { x: 2210, y: groundY - 210, w: 160, h: 24 },
+                { x: 2510, y: groundY - 115, w: 170, h: 24 },
+                { x: 2770, y: groundY - 190, w: 160, h: 24 },
+                { x: 3070, y: groundY - 125, w: 180, h: 24 },
+                { x: 3320, y: groundY - 205, w: 160, h: 24 }
+            ];
+
+            // Objek Kata Arah (6 Item)
+            collectibles = KATA_ARAH_ITEMS.map((item, idx) => ({
+                ...item,
+                x: item.itemPos.x,
+                y: groundY - (idx % 2 === 0 ? 165 : 255),
+                w: 44,
+                h: 44,
+                collected: false
+            }));
+
+            // Paip Hijau Gaya Mario untuk Pengelasan Kata Arah
+            pipes = KATA_ARAH_ITEMS.map((item) => ({
+                ...item,
+                x: item.pipeX,
+                y: groundY - 76,
+                w: 84,
+                h: 76,
+                completed: false
+            }));
+
+            // Bintang Hiasan Hutan (Coins)
+            coins = [];
+            for (let cx = 320; cx < 3500; cx += 190) {
+                coins.push({
+                    x: cx,
+                    y: groundY - (140 + (cx % 3) * 45),
+                    r: 12,
+                    taken: false
+                });
+            }
+
+            // Kumbang Hutan (Halangan ringan - boleh dipijak seperti Goomba)
+            enemies = [
+                { x: 560, y: groundY - 36, w: 38, h: 36, minX: 460, maxX: 620, vx: 1.5, alive: true },
+                { x: 1120, y: groundY - 36, w: 38, h: 36, minX: 1000, maxX: 1160, vx: -1.6, alive: true },
+                { x: 1690, y: groundY - 36, w: 38, h: 36, minX: 1580, maxX: 1720, vx: 1.7, alive: true },
+                { x: 2240, y: groundY - 36, w: 38, h: 36, minX: 2120, maxX: 2280, vx: -1.7, alive: true },
+                { x: 2800, y: groundY - 36, w: 38, h: 36, minX: 2680, maxX: 2840, vx: 1.8, alive: true }
+            ];
+
+            player.x = 120;
+            player.y = groundY - player.h;
+            player.vx = 0;
+            player.vy = 0;
+        }
+
+        // ==========================================
+        // 5. KAWALAN TOUCHSCREEN & KEYBOARD
+        // ==========================================
+        function setupControls() {
+            // Keyboard
+            window.addEventListener('keydown', (e) => {
+                if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = true;
+                if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = true;
+                if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') {
+                    e.preventDefault();
+                    triggerJump();
+                }
+                if (e.code === 'ArrowDown' || e.code === 'KeyS' || e.code === 'Enter' || e.code === 'KeyE') {
+                    e.preventDefault();
+                    triggerClassify();
+                }
+            });
+
+            window.addEventListener('keyup', (e) => {
+                if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = false;
+                if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = false;
+            });
+
+            // Butang Sentuh (Touchscreen & Mouse)
+            bindHoldButton('btn-left', (val) => { input.left = val; });
+            bindHoldButton('btn-right', (val) => { input.right = val; });
+
+            const jumpBtn = document.getElementById('btn-jump');
+            jumpBtn.addEventListener('touchstart', (e) => { e.preventDefault(); triggerJump(); }, { passive: false });
+            jumpBtn.addEventListener('mousedown', (e) => { e.preventDefault(); triggerJump(); });
+
+            const classBtn = document.getElementById('btn-classify');
+            classBtn.addEventListener('touchstart', (e) => { e.preventDefault(); triggerClassify(); }, { passive: false });
+            classBtn.addEventListener('mousedown', (e) => { e.preventDefault(); triggerClassify(); });
+        }
+
+        function bindHoldButton(id, callback) {
+            const el = document.getElementById(id);
+            el.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                el.classList.add('active');
+                callback(true);
+            }, { passive: false });
+            const end = (e) => {
+                e.preventDefault();
+                el.classList.remove('active');
+                callback(false);
+            };
+            el.addEventListener('touchend', end);
+            el.addEventListener('touchcancel', end);
+            el.addEventListener('mousedown', () => { el.classList.add('active'); callback(true); });
+            el.addEventListener('mouseup', () => { el.classList.remove('active'); callback(false); });
+            el.addEventListener('mouseleave', () => { el.classList.remove('active'); callback(false); });
+        }
+
+        function triggerJump() {
+            if (!gameStarted || isPaused) return;
+            if (player.grounded) {
+                player.vy = player.jumpPower;
+                player.grounded = false;
+                playSfx('jump');
+                spawnParticles(player.x + player.w / 2, player.y + player.h, '#d9f99d', 6);
+            }
+        }
+
+        function triggerClassify() {
+            if (!gameStarted || isPaused) return;
+            if (!heldItem) {
+                showToast('🎒 Kutip objek hutan dahulu sebelum masuk ke Paip Kata Arah!', 'bg-amber-400 text-emerald-950 border-white');
+                return;
+            }
+
+            // Semak sama ada pemain berdiri di atas atau bersebelahan mana-mana paip
+            const pCenter = player.x + player.w / 2;
+            let targetPipe = null;
+
+            for (const pipe of pipes) {
+                if (pipe.completed) continue;
+                const pipeCenter = pipe.x + pipe.w / 2;
+                if (Math.abs(pCenter - pipeCenter) < 62 && Math.abs((player.y + player.h) - pipe.y) < 55) {
+                    targetPipe = pipe;
+                    break;
+                }
+            }
+
+            if (!targetPipe) {
+                showToast('🌿 Berdiri di atas atau dekat Paip Kata Arah untuk mengelaskan!', 'bg-sky-500 text-white border-sky-200');
+                return;
+            }
+
+            if (targetPipe.id === heldItem.id) {
+                // JAWAPAN BETUL!
+                playSfx('correct');
+                score++;
+                targetPipe.completed = true;
+                document.getElementById('score-val').textContent = score;
+                spawnParticles(targetPipe.x + targetPipe.w / 2, targetPipe.y, '#fde047', 18);
+
+                showToast(`🎉 Tepat! "${heldItem.ayat.replace('_______', heldItem.id.toUpperCase())}"`, 'bg-emerald-500 text-white border-emerald-200');
+
+                heldItem = null;
+                document.getElementById('held-emoji').textContent = '🎒';
+                document.getElementById('held-label').textContent = 'Cari objek seterusnya!';
+                document.getElementById('clue-banner').classList.add('hidden');
+
+                if (score >= KATA_ARAH_ITEMS.length) {
+                    setTimeout(() => {
+                        isPaused = true;
+                        document.getElementById('win-modal').classList.remove('hidden');
+                        document.getElementById('win-modal').classList.add('flex');
+                    }, 900);
+                }
+            } else {
+                // JAWAPAN KURANG TEPAT!
+                playSfx('wrong');
+                player.vy = -8; // Lantun sedikit keluar dari paip
+                showToast(`❌ Kurang tepat! Cuba baca semula petunjuk ayat.`, 'bg-red-500 text-white border-red-200');
+            }
+        }
+
+        function showToast(msg, colorClasses) {
+            const toast = document.getElementById('feedback-toast');
+            toast.className = `fixed top-36 left-1/2 -translate-x-1/2 z-40 px-5 py-2.5 rounded-3xl font-game font-bold text-sm sm:text-base shadow-2xl border-2 text-center max-w-md pointer-events-none ${colorClasses}`;
+            toast.textContent = msg;
+            toast.classList.remove('hidden');
+
+            clearTimeout(window.toastTimer);
+            window.toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3200);
+        }
+
+        function spawnParticles(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 1) * 6,
+                    life: 28 + Math.random() * 12,
+                    color
+                });
+            }
+        }
+
+        // ==========================================
+        // 6. KEMAS KINI FIZIK & LOGIK PERMAINAN
+        // ==========================================
+        function update() {
+            if (!gameStarted || isPaused) return;
+            frameTick++;
+
+            const groundY = viewHeight - GROUND_HEIGHT;
+
+            // Pergerakan mendatar pemain
+            if (input.left) {
+                player.vx = -player.speed;
+                player.facing = -1;
+            } else if (input.right) {
+                player.vx = player.speed;
+                player.facing = 1;
+            } else {
+                player.vx *= 0.78;
+                if (Math.abs(player.vx) < 0.2) player.vx = 0;
+            }
+
+            player.x += player.vx;
+            if (player.x < 20) player.x = 20;
+            if (player.x > WORLD_WIDTH - player.w - 20) player.x = WORLD_WIDTH - player.w - 20;
+
+            // Graviti & Pergerakan menegak
+            const prevBottom = player.y + player.h;
+            player.vy += player.gravity;
+            player.y += player.vy;
+            player.grounded = false;
+
+            // Perlanggaran dengan Lantai Hutan
+            if (player.y + player.h >= groundY) {
+                player.y = groundY - player.h;
+                player.vy = 0;
+                player.grounded = true;
+            }
+
+            // Perlanggaran dengan Platform Dahan Pokok (Sehala dari atas)
+            if (player.vy >= 0) {
+                for (const plat of platforms) {
+                    if (
+                        player.x + player.w > plat.x + 6 &&
+                        player.x < plat.x + plat.w - 6 &&
+                        prevBottom <= plat.y + 8 &&
+                        player.y + player.h >= plat.y
+                    ) {
+                        player.y = plat.y - player.h;
+                        player.vy = 0;
+                        player.grounded = true;
+                    }
+                }
+
+                // Boleh berdiri di atas Paip Kata Arah
+                for (const pipe of pipes) {
+                    if (
+                        player.x + player.w > pipe.x + 6 &&
+                        player.x < pipe.x + pipe.w - 6 &&
+                        prevBottom <= pipe.y + 10 &&
+                        player.y + player.h >= pipe.y
+                    ) {
+                        player.y = pipe.y - player.h;
+                        player.vy = 0;
+                        player.grounded = true;
+                    }
+                }
+            }
+
+            // Kutip Objek Kata Arah (Jika tangan kosong)
+            if (!heldItem) {
+                for (const item of collectibles) {
+                    if (!item.collected && checkOverlap(player, item)) {
+                        item.collected = true;
+                        heldItem = item;
+                        playSfx('pickup');
+                        spawnParticles(item.x + 22, item.y + 22, '#fbbf24', 14);
+
+                        document.getElementById('held-emoji').textContent = item.emoji;
+                        document.getElementById('held-label').textContent = item.nama;
+                        document.getElementById('clue-sentence').textContent = item.ayat;
+                        document.getElementById('clue-banner').classList.remove('hidden');
+
+                        showToast(`✋ Dapat ${item.nama}! Cari Paip Kata Arah yang betul.`, 'bg-amber-400 text-emerald-950 border-white');
+                        break;
+                    }
+                }
+            }
+
+            // Kutip Bintang Hiasan
+            for (const c of coins) {
+                if (!c.taken) {
+                    const dist = Math.hypot((player.x + player.w / 2) - c.x, (player.y + player.h / 2) - c.y);
+                    if (dist < 34) {
+                        c.taken = true;
+                        playSfx('coin');
+                        spawnParticles(c.x, c.y, '#fef08a', 6);
+                    }
+                }
+            }
+
+            // Pergerakan Kumbang Hutan
+            for (const en of enemies) {
+                if (!en.alive) continue;
+                en.x += en.vx;
+                if (en.x <= en.minX || en.x >= en.maxX) en.vx *= -1;
+
+                if (checkOverlap(player, en)) {
+                    if (player.vy > 0 && prevBottom <= en.y + 16) {
+                        // Pijak atas kumbang!
+                        en.alive = false;
+                        player.vy = -10;
+                        playSfx('stomp');
+                        spawnParticles(en.x + 19, en.y + 18, '#fca5a5', 10);
+                    } else {
+                        // Tolak pemain ke belakang sedikit tanpa mematikan permainan
+                        player.vx = player.x < en.x ? -8 : 8;
+                        player.vy = -6;
+                        playSfx('wrong');
+                    }
+                }
+            }
+
+            // Kemas kini Zarah Kesan Khas
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.25;
+                p.life--;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            // Kamera mengikut pemain dengan lancar
+            const targetCamX = player.x - viewWidth * 0.35;
+            cameraX += (targetCamX - cameraX) * 0.12;
+            cameraX = Math.max(0, Math.min(WORLD_WIDTH - viewWidth, cameraX));
+        }
+
+        function checkOverlap(a, b) {
+            return (
+                a.x < b.x + b.w &&
+                a.x + a.w > b.x &&
+                a.y < b.y + b.h &&
+                a.y + a.h > b.y
+            );
+        }
+
+        // ==========================================
+        // 7. LUKISAN GRAFIK HUTAN GAYA MARIO (RENDER)
+        // ==========================================
+        function draw() {
+            ctx.save();
+            ctx.scale(dpr, dpr);
+
+            const groundY = viewHeight - GROUND_HEIGHT;
+
+            // 1. Langit Cerah Rimba (Gradient)
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+            skyGrad.addColorStop(0, '#38bdf8');
+            skyGrad.addColorStop(0.6, '#bae6fd');
+            skyGrad.addColorStop(1, '#dcfce7');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, viewWidth, viewHeight);
+
+            // Matahari Hutan
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath();
+            ctx.arc(viewWidth - 95, 85, 42, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 2. Bukit & Pokok Rimba Latar Belakang (Parallax)
+            drawParallaxForest(groundY);
+
+            // Terjemah kamera dunia
+            ctx.save();
+            ctx.translate(-cameraX, 0);
+
+            // 3. Lantai Rumput & Tanah Gaya Mario
+            ctx.fillStyle = '#78350f';
+            ctx.fillRect(0, groundY, WORLD_WIDTH, GROUND_HEIGHT);
+
+            // Jalur rumput hijau di atas tanah
+            ctx.fillStyle = '#16a34a';
+            ctx.fillRect(0, groundY, WORLD_WIDTH, 20);
+            ctx.fillStyle = '#4ade80';
+            ctx.fillRect(0, groundY, WORLD_WIDTH, 6);
+
+            // Corak blok tanah
+            ctx.fillStyle = '#92400e';
+            for (let gx = 0; gx < WORLD_WIDTH; gx += 48) {
+                ctx.fillRect(gx + 6, groundY + 28, 34, 22);
+                ctx.fillRect(gx + 20, groundY + 56, 34, 22);
+            }
+
+            // 4. Platform Dahan Pokok Terapung
+            for (const plat of platforms) {
+                // Batang kayu
+                ctx.fillStyle = '#92400e';
+                drawRoundedBox(plat.x, plat.y, plat.w, plat.h, 10);
+                ctx.fill();
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#451a03';
+                ctx.stroke();
+
+                // Lumut hijau di atas dahan
+                ctx.fillStyle = '#22c55e';
+                drawRoundedBox(plat.x + 2, plat.y, plat.w - 4, 9, 6);
+                ctx.fill();
+            }
+
+            // 5. Paip Pengelasan Kata Arah (Gaya Paip Mario)
+            for (const pipe of pipes) {
+                // Badan paip
+                ctx.fillStyle = pipe.completed ? '#94a3b8' : pipe.warna;
+                ctx.fillRect(pipe.x + 8, pipe.y + 20, pipe.w - 16, pipe.h - 20);
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#064e3b';
+                ctx.strokeRect(pipe.x + 8, pipe.y + 20, pipe.w - 16, pipe.h - 20);
+
+                // Bibir atas paip
+                ctx.fillStyle = pipe.completed ? '#cbd5e1' : pipe.warna;
+                drawRoundedBox(pipe.x, pipe.y, pipe.w, 22, 6);
+                ctx.fill();
+                ctx.stroke();
+
+                // Papan Tanda Label Kata Arah di atas Paip
+                const signW = 108;
+                const signH = 34;
+                const signX = pipe.x + pipe.w / 2 - signW / 2;
+                const signY = pipe.y - 46;
+
+                ctx.fillStyle = pipe.completed ? '#10b981' : '#064e3b';
+                drawRoundedBox(signX, signY, signW, signH, 10);
+                ctx.fill();
+                ctx.lineWidth = 2.5;
+                ctx.strokeStyle = '#fde047';
+                ctx.stroke();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 14px Fredoka, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(pipe.completed ? `✅ ${pipe.label}` : pipe.label, pipe.x + pipe.w / 2, signY + signH / 2);
+            }
+
+            // 6. Bintang Hiasan Hutan
+            for (const c of coins) {
+                if (c.taken) continue;
+                const bob = Math.sin(frameTick * 0.08 + c.x) * 4;
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.arc(c.x, c.y + bob, c.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.lineWidth = 2.5;
+                ctx.strokeStyle = '#ca8a04';
+                ctx.stroke();
+            }
+
+            // 7. Objek Kata Arah Terapung untuk Dikutip
+            for (const item of collectibles) {
+                if (item.collected) continue;
+                const floatY = item.y + Math.sin(frameTick * 0.07 + item.x) * 6;
+
+                // Kotak Misteri Bercahaya (Gaya Blok Tanda Tanya)
+                ctx.fillStyle = '#fef08a';
+                drawRoundedBox(item.x - 4, floatY - 4, item.w + 8, item.h + 8, 14);
+                ctx.fill();
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = item.warna;
+                ctx.stroke();
+
+                // Emoji Haiwan / Tumbuhan
+                ctx.font = '32px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(item.emoji, item.x + item.w / 2, floatY + item.h / 2 + 2);
+            }
+
+            // 8. Musuh Kumbang Hutan
+            for (const en of enemies) {
+                if (!en.alive) continue;
+                ctx.font = '32px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('🐞', en.x + en.w / 2, en.y + en.h / 2);
+            }
+
+            // 9. Watak Pemain (Penjelajah Rimba)
+            drawPlayer();
+
+            // 10. Zarah Kesan Khas
+            for (const p of particles) {
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            ctx.restore();
+            ctx.restore();
+        }
+
+        function drawParallaxForest(groundY) {
+            // Bukit hijau jauh
+            ctx.fillStyle = '#86efac';
+            for (let hx = -100; hx < viewWidth + 300; hx += 280) {
+                const offsetX = hx - (cameraX * 0.25) % 280;
+                ctx.beginPath();
+                ctx.arc(offsetX, groundY, 150, Math.PI, 0);
+                ctx.fill();
+            }
+
+            // Pokok rimba latar belakang
+            for (let tx = -60; tx < viewWidth + 240; tx += 220) {
+                const treeX = tx - (cameraX * 0.45) % 220;
+                // Batang
+                ctx.fillStyle = '#92400e';
+                ctx.fillRect(treeX - 10, groundY - 120, 20, 120);
+                // Daun rimbun
+                ctx.fillStyle = '#22c55e';
+                ctx.beginPath();
+                ctx.arc(treeX, groundY - 135, 48, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#15803d';
+                ctx.beginPath();
+                ctx.arc(treeX - 24, groundY - 115, 34, 0, Math.PI * 2);
+                ctx.arc(treeX + 24, groundY - 115, 34, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function drawPlayer() {
+            const cx = player.x + player.w / 2;
+            const cy = player.y + player.h / 2;
+
+            ctx.save();
+            ctx.translate(cx, cy);
+            if (player.facing === -1) ctx.scale(-1, 1);
+
+            // Badan Baju Merah Gaya Mario Rimba
+            ctx.fillStyle = '#ef4444';
+            drawRoundedBox(-15, -4, 30, 24, 8);
+            ctx.fill();
+
+            // Seluar Biru Overalls
+            ctx.fillStyle = '#2563eb';
+            drawRoundedBox(-14, 10, 28, 14, 5);
+            ctx.fill();
+
+            // Kepala
+            ctx.fillStyle = '#fed7aa';
+            ctx.beginPath();
+            ctx.arc(0, -13, 14, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Topi Penjelajah Hijau Rimba
+            ctx.fillStyle = '#15803d';
+            drawRoundedBox(-16, -27, 32, 11, 5);
+            ctx.fill();
+            ctx.fillRect(-4, -22, 24, 5);
+
+            // Mata
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.arc(6, -14, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Kaki Animasi Berlari
+            const walkOffset = Math.abs(player.vx) > 0.5 ? Math.sin(frameTick * 0.35) * 6 : 0;
+            ctx.fillStyle = '#78350f';
+            ctx.fillRect(-12 + walkOffset, 22, 10, 6);
+            ctx.fillRect(2 - walkOffset, 22, 10, 6);
+
+            ctx.restore();
+
+            // Lukis item yang sedang dijulang di atas kepala pemain
+            if (heldItem) {
+                ctx.font = '28px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(heldItem.emoji, cx, player.y - 16 + Math.sin(frameTick * 0.15) * 3);
+            }
+        }
+
+        function drawRoundedBox(x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.lineTo(x + w - r, y);
+            ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+            ctx.lineTo(x + w, y + h - r);
+            ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+            ctx.lineTo(x + r, y + h);
+            ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+            ctx.lineTo(x, y + r);
+            ctx.quadraticCurveTo(x, y, x + r, y);
+            ctx.closePath();
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ==========================================
+        // 8. TETAPAN (SETTINGS) & RESPONSIF SKRIN
+        // ==========================================
+        function resizeCanvas() {
+            viewWidth = window.innerWidth || document.documentElement.clientWidth;
+            viewHeight = window.innerHeight || document.documentElement.clientHeight;
+
+            const baseDpr = window.devicePixelRatio || 1;
+            if (settings.resolution === 'low') dpr = Math.min(baseDpr, 0.75);
+            else if (settings.resolution === 'medium') dpr = Math.min(baseDpr, 1.25);
+            else dpr = Math.min(baseDpr, 2.0);
+
+            canvas.width = Math.floor(viewWidth * dpr);
+            canvas.height = Math.floor(viewHeight * dpr);
+        }
+
+        function startGame() {
+            document.getElementById('start-screen').classList.add('hidden');
+            gameStarted = true;
+            isPaused = false;
+            resizeCanvas();
+            buildLevel();
+            startMusic();
+
+            // Auto-kesan peranti sentuh
+            const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+            setControllerMode(isTouch ? 'touch' : 'keyboard');
+        }
+
+        function openSettings() {
+            isPaused = true;
+            const modal = document.getElementById('settings-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeSettings() {
+            isPaused = false;
+            const modal = document.getElementById('settings-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function toggleMusicSetting() {
+            settings.musicOn = !settings.musicOn;
+            const btn = document.getElementById('setting-music-btn');
+            if (settings.musicOn) {
+                btn.textContent = 'HIDUP 🔊';
+                btn.className = 'bg-emerald-600 text-white font-bold px-4 py-2 rounded-xl text-sm shadow cursor-pointer';
+                startMusic();
+            } else {
+                btn.textContent = 'SENYAP 🔇';
+                btn.className = 'bg-gray-400 text-white font-bold px-4 py-2 rounded-xl text-sm shadow cursor-pointer';
+            }
+        }
+
+        function setResolution(level) {
+            settings.resolution = level;
+            document.querySelectorAll('.res-btn').forEach(b => {
+                b.className = 'res-btn bg-white text-emerald-900 border border-emerald-300 py-2 rounded-xl font-bold text-xs sm:text-sm cursor-pointer';
+            });
+            document.getElementById(`res-${level}`).className = 'res-btn bg-emerald-600 text-white border border-emerald-700 py-2 rounded-xl font-bold text-xs sm:text-sm cursor-pointer';
+            resizeCanvas();
+        }
+
+        function setControllerMode(mode) {
+            settings.controller = mode;
+            const touchBtn = document.getElementById('ctrl-touch');
+            const keyBtn = document.getElementById('ctrl-keyboard');
+            const touchControls = document.getElementById('touch-controls');
+            const keyHint = document.getElementById('keyboard-hint');
+
+            if (mode === 'touch') {
+                touchBtn.className = 'ctrl-btn bg-emerald-600 text-white border border-emerald-700 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer';
+                keyBtn.className = 'ctrl-btn bg-white text-emerald-900 border border-emerald-300 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer';
+                touchControls.classList.remove('hidden');
+                keyHint.classList.add('hidden');
+            } else {
+                keyBtn.className = 'ctrl-btn bg-emerald-600 text-white border border-emerald-700 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer';
+                touchBtn.className = 'ctrl-btn bg-white text-emerald-900 border border-emerald-300 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer';
+                touchControls.classList.add('hidden');
+                keyHint.classList.remove('hidden');
+            }
+        }
+
+        function toggleFullscreen() {
+            const btn = document.getElementById('setting-fullscreen-btn');
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().then(() => {
+                    btn.textContent = 'Keluar Skrin Penuh';
+                }).catch(() => {
+                    showToast('ℹ️ Skrin penuh tidak disokong pada paparan ini.', 'bg-amber-400 text-emerald-950 border-white');
+                });
+            } else {
+                document.exitFullscreen().then(() => {
+                    btn.textContent = 'Skrin Penuh';
+                }).catch(() => {});
+            }
+        }
+
+        function restartGame() {
+            score = 0;
+            heldItem = null;
+            cameraX = 0;
+            document.getElementById('score-val').textContent = '0';
+            document.getElementById('held-emoji').textContent = '🎒';
+            document.getElementById('held-label').textContent = 'Lompat & sentuh objek hutan!';
+            document.getElementById('clue-banner').classList.add('hidden');
+            document.getElementById('win-modal').classList.add('hidden');
+            document.getElementById('win-modal').classList.remove('flex');
+            buildLevel();
+            isPaused = false;
+        }
+
+        window.addEventListener('resize', () => {
+            resizeCanvas();
+            if (gameStarted) buildLevel();
+        });
+
+        window.onload = function() {
+            resizeCanvas();
+            buildLevel();
+            setupControls();
+            gameLoop();
+        };
+    </script>
+</body>
+</html>
